@@ -1,343 +1,343 @@
 // Emberfall — Survive the Ashen Vale. Boot and the one loop.
-// One job: own the state machine (title / play / paused / over / won) and
-// wire the vale, the hero, the beasts and the builder together.
-// Fixed 1/60 s steps; the painter draws what is there.
+// One purpose: own the state machine (title / play / paused / over / won) and
+// wire the valley, the hero, the beasts and the maker together.
+// Fixed 1/60 s steps; the renderer draws what is there.
 //
 // ?seed=N fixes the valley. ?shot=day|night|craft|dawn (with &seed=N) stages
 // that scene instead of running the loop, paints it twice and sets
 // window.__shotReady for a screenshot.
 
 import { SCREEN, TUNE } from './tuning.js';
-import { Dice } from './dice.js';
+import { SeededDice } from './dice.js';
 import { Vale } from './vale.js';
-import { Hero, EAT_BERRY, EAT_CAP, EAT_MEAT } from './hero.js';
-import { BeastPack, BEAST_BOAR, BEAST_WOLF } from './beasts.js';
-import { Builder, RECIPE_KEYS } from './build.js';
-import { SoundBank } from './sounds.js';
-import { ACT_CONFIRM, ACT_MUTE, ACT_PANEL, ACT_PAUSE, ACT_SLEEP, ACT_SWING, Keys } from './keys.js';
-import { createPainter } from './painter.js';
+import { Hero, FOOD_BERRY, FOOD_CAP, FOOD_MEAT } from './hero.js';
+import { BeastPack, KIND_BOAR, KIND_WOLF } from './beasts.js';
+import { Builder, RECIPE_ORDER } from './build.js';
+import { AudioBank } from './sounds.js';
+import { KEY_CONFIRM, KEY_MUTE, KEY_PANEL, KEY_PAUSE, KEY_SLEEP, KEY_SWING, Input } from './keys.js';
+import { makePainter } from './painter.js';
 import { stageScene } from './stage.js';
 
 /** The longest frame the loop catches up on; a longer stall is dropped, not replayed. */
-const MAX_FRAME = 0.25;
+const MAX_FRAME_SECONDS = 0.25;
 
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : 7;
+const query = new URLSearchParams(window.location.search);
+const stagedShot = query.get('shot');
+const seedText = Number.parseInt(query.get('seed') ?? '', 10);
+const seedValue = Number.isInteger(seedText) ? seedText : 7;
 
-export class EmberfallGame {
+export class Emberfall {
   constructor(canvas) {
     this.canvas = canvas;
-    this.dice = new Dice(seed);
-    this.vale = new Vale(this.dice, seed);
-    this.hero = new Hero(this.vale);
-    this.beasts = new BeastPack(this.vale, this.dice);
-    this.builder = new Builder(this.vale);
-    this.sounds = new SoundBank();
-    this.painter = createPainter(canvas);
-    this.keys = new Keys(canvas);
-    this.screen = SCREEN.title;
-    this.score = 0;
-    this.best = 0;
-    this.floaters = [];
-    this.banner = null;
-    this.time = 0;
-    this.frozen = false;
-    this.cameraX = 0;
-    this.nearestNode = null;
-    this.nightsSurvived = 0;
-    this.gathered = 0;
-    this.built = 0;
-    this.repelled = 0;
-    this.deathCause = '';
-    this._wasNight = false;
-    this.pendingSwing = false;
+    this.rng = new SeededDice(seedValue);
+    this.valley = new Vale(this.rng, seedValue);
+    this.ash = new Hero(this.valley);
+    this.beastPack = new BeastPack(this.valley, this.rng);
+    this.maker = new Builder(this.valley);
+    this.audio = new AudioBank();
+    this.renderer = makePainter(canvas);
+    this.input = new Input(canvas);
+    this.mode = SCREEN.title;
+    this.points = 0;
+    this.bestScore = 0;
+    this.driftText = [];
+    this.announcement = null;
+    this.elapsed = 0;
+    this.posed = false;
+    this.camX = 0;
+    this.nearNode = null;
+    this.nightsLived = 0;
+    this.harvested = 0;
+    this.raised = 0;
+    this.drivenOff = 0;
+    this.deathNote = '';
+    this.wasNightBefore = false;
+    this.swingQueued = false;
     window.__game = this;
-    if (shot) stageScene(this, shot);
+    if (stagedShot) stageScene(this, stagedShot);
   }
 
-  begin() {
-    this.dice = new Dice((Date.now() % 100000) || 7);
-    this.vale = new Vale(this.dice, (Date.now() % 100000) || 7);
-    this.hero = new Hero(this.vale);
-    this.beasts = new BeastPack(this.vale, this.dice);
-    this.builder = new Builder(this.vale);
-    this.score = 0;
-    this.floaters = [];
-    this.banner = null;
-    this.time = 0;
-    this.nightsSurvived = 0;
-    this.gathered = 0;
-    this.built = 0;
-    this.repelled = 0;
-    this.deathCause = '';
-    this._wasNight = false;
-    this.screen = SCREEN.play;
-    this.frozen = false;
-    this.showBanner('DAY 1 — GATHER BEFORE DUSK', 'Wood, stone, berries. Build a fire before night.', 3.2);
-    if (this.sounds.ensure()) this.sounds.dawnSfx();
+  start() {
+    this.rng = new SeededDice((Date.now() % 100000) || 7);
+    this.valley = new Vale(this.rng, (Date.now() % 100000) || 7);
+    this.ash = new Hero(this.valley);
+    this.beastPack = new BeastPack(this.valley, this.rng);
+    this.maker = new Builder(this.valley);
+    this.points = 0;
+    this.driftText = [];
+    this.announcement = null;
+    this.elapsed = 0;
+    this.nightsLived = 0;
+    this.harvested = 0;
+    this.raised = 0;
+    this.drivenOff = 0;
+    this.deathNote = '';
+    this.wasNightBefore = false;
+    this.mode = SCREEN.play;
+    this.posed = false;
+    this.announce('DAY 1 — GATHER BEFORE DUSK', 'Wood, stone, berries. Build a fire before night.', 3.2);
+    if (this.audio.unlock()) this.audio.dawnChime();
   }
 
-  showBanner(text, sub, life) {
-    this.banner = { text, sub: sub || '', life: life || 2.4 };
+  announce(text, sub, life) {
+    this.announcement = { text, sub: sub || '', life: life || 2.4 };
   }
 
-  addFloater(x, y, text, color) {
-    this.floaters.push({ x, y, text, color, life: 1.1 });
+  addDrift(x, y, text, color) {
+    this.driftText.push({ x, y, text, color, life: 1.1 });
   }
 
-  finish(won, cause) {
-    this.screen = won ? SCREEN.won : SCREEN.over;
-    this.deathCause = cause || '';
-    this.best = Math.max(this.best, this.score);
+  end(won, cause) {
+    this.mode = won ? SCREEN.won : SCREEN.over;
+    this.deathNote = cause || '';
+    this.bestScore = Math.max(this.bestScore, this.points);
     try {
-      window.localStorage.setItem(TUNE.bestKey, String(this.best));
+      window.localStorage.setItem(TUNE.bestKey, String(this.bestScore));
     } catch {
       // Storage can be off: the best score then lasts this visit only.
     }
-    if (won) this.sounds.winSfx();
-    else this.sounds.loseSfx();
+    if (won) this.audio.winFanfare();
+    else this.audio.loseDirge();
   }
 
   /** One fixed step of the live game. */
-  tick(dt) {
-    const vale = this.vale;
-    const hero = this.hero;
-    this.time += dt;
+  step(dt) {
+    const valley = this.valley;
+    const ash = this.ash;
+    this.elapsed += dt;
 
-    const dawn = vale.advance(dt);
-    const night = vale.isNight();
-    if (dawn) {
-      this.nightsSurvived += 1;
-      this.score += TUNE.score.dawn + TUNE.score.nightSurvived;
-      if (this.nightsSurvived >= TUNE.nightsToWin) {
+    const daybreak = valley.tickClock(dt);
+    const isNight = valley.nightNow();
+    if (daybreak) {
+      this.nightsLived += 1;
+      this.points += TUNE.score.dawn + TUNE.score.nightSurvived;
+      if (this.nightsLived >= TUNE.nightsToWin) {
         // Surviving the fifth night is the win: a rescue bonus on top.
-        this.score += TUNE.score.rescue;
-        this.finish(true);
+        this.points += TUNE.score.rescue;
+        this.end(true);
         return;
       }
-      this.showBanner(`DAY ${vale.day} — YOU SURVIVED THE NIGHT`, 'Gather, repair, eat. The next night is hungrier.', 3.2);
-      this.sounds.dawnSfx();
+      this.announce(`DAY ${valley.day} — YOU SURVIVED THE NIGHT`, 'Gather, repair, eat. The next night is hungrier.', 3.2);
+      this.audio.dawnChime();
     }
-    if (night && !this._wasNight) {
-      this.showBanner(`NIGHT ${vale.day} — THE GLOOMWOLVES WAKE`, 'Stay in the firelight. Your torch keeps them back.', 3);
-      this.sounds.howl();
+    if (isNight && !this.wasNightBefore) {
+      this.announce(`NIGHT ${valley.day} — THE GLOOMWOLVES WAKE`, 'Stay in the firelight. Your torch keeps them back.', 3);
+      this.audio.howlCry();
     }
-    this._wasNight = night;
-    if (vale.weather === 'rain' && this.dice.maybe(0.001)) this.sounds.thunderSfx();
+    this.wasNightBefore = isNight;
+    if (valley.weather === 'rain' && this.rng.chance(0.001)) this.audio.thunderRoll();
 
     // Movement, harvesting and feeding the fire. Standing right at a lit
     // campfire, the same held key feeds it a log instead of harvesting —
     // otherwise a node beside the fire would make feeding unreachable.
-    const direction = this.keys.moveDir();
-    const sprinting = this.keys.sprinting();
-    hero.stride(direction, sprinting, dt);
-    this.nearestNode = vale.nearestHarvest(hero.x, 70);
-    const fireNear = this.builder.fireWithin(hero.x, 60);
-    if (fireNear && fireNear.lit) {
-      const fed = this.builder.stoke(hero, this.keys.gatherHeld(), dt);
-      if (fed) this.sounds.craft();
-      hero.channel(null, false, dt);
+    const move = this.input.moveDirection();
+    const isSprinting = this.input.isSprinting();
+    ash.walk(move, isSprinting, dt);
+    this.nearNode = valley.nearestNode(ash.x, 70);
+    const nearFire = this.maker.fireNear(ash.x, 60);
+    if (nearFire && nearFire.isLit) {
+      const wasFed = this.maker.feed(ash, this.input.isGatherHeld(), dt);
+      if (wasFed) this.audio.craftChime();
+      ash.harvest(null, false, dt);
     } else {
-      const yield_ = hero.channel(this.nearestNode, this.keys.gatherHeld(), dt);
-      if (yield_) {
-        hero.stash(yield_.kind, yield_.amount);
-        this.gathered += yield_.amount;
-        this.score += TUNE.score.gather;
-        const label = yield_.kind === 'pine' ? '+1 Wood' : yield_.kind === 'stone' ? '+1 Stone' : yield_.kind === 'berry' ? '+1 Sunberry' : '+1 Pale cap';
-        this.addFloater(hero.x, hero.y - 110, label, '#ffd23d');
-        this.sounds.chop();
+      const gain = ash.harvest(this.nearNode, this.input.isGatherHeld(), dt);
+      if (gain) {
+        ash.store(gain.kind, gain.amount);
+        this.harvested += gain.amount;
+        this.points += TUNE.score.gather;
+        const floaterText = gain.kind === 'pine' ? '+1 Wood' : gain.kind === 'stone' ? '+1 Stone' : gain.kind === 'berry' ? '+1 Sunberry' : '+1 Pale cap';
+        this.addDrift(ash.x, ash.y - 110, floaterText, '#ffd23d');
+        this.audio.chopSound();
       }
     }
 
-    // Hatchet swing. handleActions() banks the tap (it consumes the queue
+    // Hatchet swing. readInput() banks the tap (it consumes the queue
     // once a frame); the step spends it, so a swing is never lost between
     // the two, however many fixed steps a frame runs.
-    if (this.pendingSwing) {
-      this.pendingSwing = false;
-      if (hero.strike(hero.facing > 0 ? 0 : Math.PI)) this.sounds.swingSfx();
+    if (this.swingQueued) {
+      this.swingQueued = false;
+      if (ash.swing(ash.heading > 0 ? 0 : Math.PI)) this.audio.swingSound();
     }
-    const hits = this.beasts.hatchetHit(hero);
-    for (const hit of hits) {
-      if (hit.killed) {
-        this.repelled += 1;
-        this.score += hit.beast.kind === BEAST_WOLF ? TUNE.score.wolf : TUNE.score.boar;
-        const meat = hit.beast.kind === BEAST_WOLF ? TUNE.wolf.meat : TUNE.boar.meat;
-        hero.stash('meat', meat);
-        this.addFloater(hit.beast.x, hit.beast.y - 70, `+${meat} Haunch`, '#e8a33d');
-        this.sounds.hitSfx();
+    const strikes = this.beastPack.hatchetHits(ash);
+    for (const strike of strikes) {
+      if (strike.killed) {
+        this.drivenOff += 1;
+        this.points += strike.beast.kind === KIND_WOLF ? TUNE.score.wolf : TUNE.score.boar;
+        const haunches = strike.beast.kind === KIND_WOLF ? TUNE.wolf.meat : TUNE.boar.meat;
+        ash.store('meat', haunches);
+        this.addDrift(strike.beast.x, strike.beast.y - 70, `+${haunches} Haunch`, '#e8a33d');
+        this.audio.hitSound();
       } else {
-        this.sounds.hitSfx();
+        this.audio.hitSound();
       }
     }
 
     // Craft keys 1-4.
-    for (const key of this.keys.takeCraft()) {
-      const recipe = RECIPE_KEYS[key - 1];
-      if (!recipe) continue;
-      const result = this.builder.build(hero, recipe);
-      if (result && typeof result === 'object' && result.built) {
-        if (result.built !== 'torch') {
-          this.built += 1;
-          this.score += TUNE.score.build;
+    for (const craftKey of this.input.readCraft()) {
+      const craftRecipe = RECIPE_ORDER[craftKey - 1];
+      if (!craftRecipe) continue;
+      const craftResult = this.maker.raise(ash, craftRecipe);
+      if (craftResult && typeof craftResult === 'object' && craftResult.built) {
+        if (craftResult.built !== 'torch') {
+          this.raised += 1;
+          this.points += TUNE.score.build;
         }
-        this.sounds.craft();
-      } else if (typeof result === 'string') {
-        this.sounds.hurtSfx();
+        this.audio.craftChime();
+      } else if (typeof craftResult === 'string') {
+        this.audio.hurtSound();
       }
     }
 
     // Warmth, hunger, beasts, structures.
-    const warm = this.builder.fireWithin(hero.x, TUNE.fire.warmRadius) !== null;
-    if (hero.metabolise(dt, warm)) {
-      this.finish(false, 'Hunger took Ash in the dark.');
+    const isWarm = this.maker.fireNear(ash.x, TUNE.fire.warmRadius) !== null;
+    if (ash.burnEnergy(dt, isWarm)) {
+      this.end(false, 'Hunger took Ash in the dark.');
       return;
     }
-    if (hero.dead) {
-      this.finish(false, 'A gloomwolf dragged Ash into the dark.');
+    if (ash.isDead) {
+      this.end(false, 'A gloomwolf dragged Ash into the dark.');
       return;
     }
-    this.beasts.advance(dt, hero, this.builder.camp, night);
-    this.builder.advance(dt);
+    this.beastPack.advance(dt, ash, this.maker.structures, isNight);
+    this.maker.age(dt);
 
     // Floaters rise and fade; the banner counts down.
-    for (const f of this.floaters) {
-      f.y -= 26 * dt;
-      f.life -= dt * 0.9;
+    for (const floater of this.driftText) {
+      floater.y -= 26 * dt;
+      floater.life -= dt * 0.9;
     }
-    this.floaters = this.floaters.filter((f) => f.life > 0);
-    if (this.banner) {
-      this.banner.life -= dt;
-      if (this.banner.life <= 0) this.banner = null;
+    this.driftText = this.driftText.filter((floater) => floater.life > 0);
+    if (this.announcement) {
+      this.announcement.life -= dt;
+      if (this.announcement.life <= 0) this.announcement = null;
     }
   }
 
-  handleActions() {
-    const actions = this.keys.takeActions();
-    if (actions & ACT_CONFIRM) {
-      if (this.screen === SCREEN.title || this.screen === SCREEN.over || this.screen === SCREEN.won) {
-        this.sounds.ensure();
-        this.begin();
+  readInput() {
+    const pressed = this.input.readActions();
+    if (pressed & KEY_CONFIRM) {
+      if (this.mode === SCREEN.title || this.mode === SCREEN.over || this.mode === SCREEN.won) {
+        this.audio.unlock();
+        this.start();
         return;
       }
-      if (this.screen === SCREEN.paused) {
-        this.screen = SCREEN.play;
+      if (this.mode === SCREEN.paused) {
+        this.mode = SCREEN.play;
         return;
       }
     }
-    if (actions & ACT_PAUSE) {
-      if (this.screen === SCREEN.play) this.screen = SCREEN.paused;
-      else if (this.screen === SCREEN.paused) this.screen = SCREEN.play;
+    if (pressed & KEY_PAUSE) {
+      if (this.mode === SCREEN.play) this.mode = SCREEN.paused;
+      else if (this.mode === SCREEN.paused) this.mode = SCREEN.play;
     }
-    if (actions & ACT_MUTE) {
-      this.sounds.setMuted(!this.sounds.muted);
+    if (pressed & KEY_MUTE) {
+      this.audio.setMute(!this.audio.isMuted);
     }
     // A swing tap is banked here and spent by the next fixed step.
-    if ((actions & ACT_SWING) && this.screen === SCREEN.play) {
-      this.pendingSwing = true;
+    if ((pressed & KEY_SWING) && this.mode === SCREEN.play) {
+      this.swingQueued = true;
     }
-    if (actions & ACT_PANEL && this.screen === SCREEN.play) {
-      this.builder.panelOpen = !this.builder.panelOpen;
+    if (pressed & KEY_PANEL && this.mode === SCREEN.play) {
+      this.maker.isPanelOpen = !this.maker.isPanelOpen;
     }
-    if (actions & ACT_SLEEP && this.screen === SCREEN.play) {
-      const note = this.builder.sleep(this.hero, this.vale);
-      if (note) {
-        this.builder.note = note;
-        this.builder.noteLeft = 2.4;
-        if (note.startsWith('You slept')) {
+    if (pressed & KEY_SLEEP && this.mode === SCREEN.play) {
+      const message = this.maker.rest(this.ash, this.valley);
+      if (message) {
+        this.maker.notice = message;
+        this.maker.noticeLeft = 2.4;
+        if (message.startsWith('You slept')) {
           // The next fixed step sees the dawn and counts the night (and the
           // win, on night 5); this only announces it.
-          this.showBanner(`DAY ${this.vale.day} — YOU SLEPT THROUGH`, 'Dawn breaks over the vale.', 3);
+          this.announce(`DAY ${this.valley.day} — YOU SLEPT THROUGH`, 'Dawn breaks over the vale.', 3);
         }
       }
     }
     // Eating keys are read straight from the key set so a held key feeds once per tap.
-    if (this.screen === SCREEN.play) {
-      if (this.keys.down.has('KeyQ')) {
-        const note = this.hero.eat(EAT_BERRY, this.dice);
-        if (note) {
-          this.keys.down.delete('KeyQ');
-          this.builder.note = note;
-          this.builder.noteLeft = 1.8;
-          this.sounds.eatSfx();
+    if (this.mode === SCREEN.play) {
+      if (this.input.pressed.has('KeyQ')) {
+        const message = this.ash.consume(FOOD_BERRY, this.rng);
+        if (message) {
+          this.input.pressed.delete('KeyQ');
+          this.maker.notice = message;
+          this.maker.noticeLeft = 1.8;
+          this.audio.eatSound();
         }
       }
-      if (this.keys.down.has('KeyF')) {
-        const note = this.hero.eat(EAT_CAP, this.dice);
-        if (note) {
-          this.keys.down.delete('KeyF');
-          this.builder.note = note;
-          this.builder.noteLeft = 1.8;
-          this.sounds.eatSfx();
+      if (this.input.pressed.has('KeyF')) {
+        const message = this.ash.consume(FOOD_CAP, this.rng);
+        if (message) {
+          this.input.pressed.delete('KeyF');
+          this.maker.notice = message;
+          this.maker.noticeLeft = 1.8;
+          this.audio.eatSound();
         }
       }
-      if (this.keys.down.has('KeyR')) {
-        const note = this.hero.eat(EAT_MEAT, this.dice);
-        if (note) {
-          this.keys.down.delete('KeyR');
-          this.builder.note = note;
-          this.builder.noteLeft = 1.8;
-          this.sounds.eatSfx();
+      if (this.input.pressed.has('KeyR')) {
+        const message = this.ash.consume(FOOD_MEAT, this.rng);
+        if (message) {
+          this.input.pressed.delete('KeyR');
+          this.maker.notice = message;
+          this.maker.noticeLeft = 1.8;
+          this.audio.eatSound();
         }
       }
     }
   }
 
-  run() {
-    let accumulator = 0;
-    let last = performance.now();
-    const frame = (now) => {
-      requestAnimationFrame(frame);
-      accumulator += Math.min((now - last) / 1000, MAX_FRAME);
-      last = now;
-      this.handleActions();
-      if (this.screen === SCREEN.play && !this.frozen) {
-        while (accumulator >= TUNE.step && this.screen === SCREEN.play) {
-          this.tick(TUNE.step);
-          accumulator -= TUNE.step;
+  startLoop() {
+    let lag = 0;
+    let prevNow = performance.now();
+    const loop = (stamp) => {
+      requestAnimationFrame(loop);
+      lag += Math.min((stamp - prevNow) / 1000, MAX_FRAME_SECONDS);
+      prevNow = stamp;
+      this.readInput();
+      if (this.mode === SCREEN.play && !this.posed) {
+        while (lag >= TUNE.step && this.mode === SCREEN.play) {
+          this.step(TUNE.step);
+          lag -= TUNE.step;
         }
       } else {
-        accumulator = 0;
-        if (this.screen === SCREEN.title) {
+        lag = 0;
+        if (this.mode === SCREEN.title) {
           // The title screen lives: the valley breathes behind the panel.
-          this.time += 1 / 60;
-          this.vale.advance(1 / 60);
+          this.elapsed += 1 / 60;
+          this.valley.tickClock(1 / 60);
         }
       }
-      this.painter.paint(this.screen, this, this.best);
+      this.renderer.render(this.mode, this, this.bestScore);
     };
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.screen === SCREEN.play) this.screen = SCREEN.paused;
+      if (document.hidden && this.mode === SCREEN.play) this.mode = SCREEN.paused;
     });
     this.canvas.addEventListener('mousedown', () => {
-      if (this.screen === SCREEN.title || this.screen === SCREEN.over || this.screen === SCREEN.won) {
-        this.sounds.ensure();
-        this.begin();
+      if (this.mode === SCREEN.title || this.mode === SCREEN.over || this.mode === SCREEN.won) {
+        this.audio.unlock();
+        this.start();
       }
     });
     try {
-      this.best = Number.parseInt(window.localStorage.getItem(TUNE.bestKey) ?? '0', 10) || 0;
+      this.bestScore = Number.parseInt(window.localStorage.getItem(TUNE.bestKey) ?? '0', 10) || 0;
     } catch {
-      this.best = 0;
+      this.bestScore = 0;
     }
-    requestAnimationFrame(frame);
+    requestAnimationFrame(loop);
   }
 }
 
-const canvas = document.getElementById('game');
-const game = new EmberfallGame(canvas);
+const board = document.getElementById('game');
+const emberfall = new Emberfall(board);
 
-if (shot) {
+if (stagedShot) {
   // Staged screenshot: paint twice, then signal readiness.
-  let painted = 0;
-  const paint = () => {
-    game.painter.paint(game.screen, game, game.best);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
+  let paintedFrames = 0;
+  const drawFrame = () => {
+    emberfall.renderer.render(emberfall.mode, emberfall, emberfall.bestScore);
+    paintedFrames += 1;
+    if (paintedFrames < 2) requestAnimationFrame(drawFrame);
     else window.__shotReady = true;
   };
-  requestAnimationFrame(paint);
+  requestAnimationFrame(drawFrame);
 } else {
-  game.run();
+  emberfall.startLoop();
 }

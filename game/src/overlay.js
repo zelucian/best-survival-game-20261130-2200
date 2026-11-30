@@ -1,6 +1,6 @@
 // Emberfall — the HUD and the screens, drawn in the same hand as the
-// world: parchment panels, wood edges, ink text. One job: everything the
-// hero reads — health, hunger, the clock, the pack, the crafting panel
+// world: parchment panels, wood edges, ink text. One purpose: everything the
+// hero reads — health, hunger, the clock, the satchel, the crafting panel
 // and the title / pause / end screens.
 
 import { COLORS, RECIPES, SCREEN, TUNE } from './tuning.js';
@@ -100,120 +100,120 @@ function drawPanel(ctx, x, y, w, h) {
   ctx.strokeRect(x, y, w, h);
 }
 
-function costLine(recipe) {
-  const parts = [`${recipe.cost.wood} wood`];
-  if (recipe.cost.stone) parts.push(`${recipe.cost.stone} stone`);
-  if (recipe.cost.cap) parts.push('1 pale cap');
-  return parts.join(' · ');
+function priceLine(recipe) {
+  const chunks = [`${recipe.cost.wood} wood`];
+  if (recipe.cost.stone) chunks.push(`${recipe.cost.stone} stone`);
+  if (recipe.cost.cap) chunks.push('1 pale cap');
+  return chunks.join(' · ');
 }
 
 function drawTopBar(ctx, label, game, best) {
-  const hero = game.hero;
-  const vale = game.vale;
+  const ash = game.ash;
+  const valley = game.valley;
   drawPanel(ctx, 14, 12, 430, 66);
-  drawHeart(ctx, 38, 40, 26, hero.health > 0);
-  drawBar(ctx, 56, 24, 180, 16, hero.health / 100, COLORS.health, COLORS.healthBack);
-  label(`Health ${Math.ceil(hero.health)}`, 244, 38, 15, PARCHMENT, 'left');
+  drawHeart(ctx, 38, 40, 26, ash.hp > 0);
+  drawBar(ctx, 56, 24, 180, 16, ash.hp / 100, COLORS.health, COLORS.healthBack);
+  label(`Health ${Math.ceil(ash.hp)}`, 244, 38, 15, PARCHMENT, 'left');
   label('Hunger', 56, 62, 13, DIM, 'left');
-  drawBar(ctx, 118, 52, 118, 12, hero.hunger / 100, COLORS.hunger, COLORS.hungerBack);
-  label(`${Math.ceil(hero.hunger)}`, 244, 64, 13, PARCHMENT, 'left');
+  drawBar(ctx, 118, 52, 118, 12, ash.appetite / 100, COLORS.hunger, COLORS.hungerBack);
+  label(`${Math.ceil(ash.appetite)}`, 244, 64, 13, PARCHMENT, 'left');
 
   // The clock: a small dial with the sun or moon on its arc, and the day.
   drawPanel(ctx, 456, 12, 250, 66);
-  const f = vale.dayFrac();
-  const cx = 486;
-  const cy = 62;
+  const dayFrac = valley.dayFraction();
+  const dialX = 486;
+  const dialY = 62;
   ctx.strokeStyle = DIM;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(cx, cy, 20, Math.PI, 0);
+  ctx.arc(dialX, dialY, 20, Math.PI, 0);
   ctx.stroke();
-  const ang = Math.PI + f * Math.PI;
-  const ox = cx + Math.cos(ang) * 20;
-  const oy = cy + Math.sin(ang) * 20;
-  ctx.fillStyle = vale.isNight() ? '#e8ecf4' : COLORS.gold;
+  const angle = Math.PI + dayFrac * Math.PI;
+  const orbX = dialX + Math.cos(angle) * 20;
+  const orbY = dialY + Math.sin(angle) * 20;
+  ctx.fillStyle = valley.nightNow() ? '#e8ecf4' : COLORS.gold;
   ctx.beginPath();
-  ctx.arc(ox, oy, 7, 0, Math.PI * 2);
+  ctx.arc(orbX, orbY, 7, 0, Math.PI * 2);
   ctx.fill();
-  label(vale.clockLabel(), 516, 40, 17, PARCHMENT, 'left');
-  label(vale.isNight() ? 'Night — stay by the fire' : vale.isDusk() ? 'Dusk — night is coming' : 'Daylight — gather', 516, 62, 13, DIM, 'left');
+  label(valley.clockText(), 516, 40, 17, PARCHMENT, 'left');
+  label(valley.nightNow() ? 'Night — stay by the fire' : valley.duskNow() ? 'Dusk — night is coming' : 'Daylight — gather', 516, 62, 13, DIM, 'left');
 
   // Score, top right.
   drawPanel(ctx, VIEW_W - 234, 12, 220, 66);
-  label(`Score ${game.score}`, VIEW_W - 220, 40, 18, PARCHMENT, 'left');
-  label(`Best ${best}   ·   ${game.nightsSurvived} night${game.nightsSurvived === 1 ? '' : 's'} survived`, VIEW_W - 220, 62, 13, DIM, 'left');
+  label(`Score ${game.points}`, VIEW_W - 220, 40, 18, PARCHMENT, 'left');
+  label(`Best ${best}   ·   ${game.nightsLived} night${game.nightsLived === 1 ? '' : 's'} survived`, VIEW_W - 220, 62, 13, DIM, 'left');
 }
 
 function drawPack(ctx, label, game) {
-  const hero = game.hero;
-  const items = [
-    ['wood', hero.pack.wood],
-    ['stone', hero.pack.stone],
-    ['berry', hero.pack.berry],
-    ['cap', hero.pack.cap],
-    ['meat', hero.pack.meat],
+  const ash = game.ash;
+  const slots = [
+    ['wood', ash.satchel.wood],
+    ['stone', ash.satchel.stone],
+    ['berry', ash.satchel.berry],
+    ['cap', ash.satchel.cap],
+    ['meat', ash.satchel.meat],
   ];
-  const w = 344;
-  const x = (VIEW_W - w) / 2;
+  const stripW = 344;
+  const x = (VIEW_W - stripW) / 2;
   const y = VIEW_H - 58;
-  drawPanel(ctx, x, y, w, 46);
-  let px = x + 22;
-  for (const [kind, count] of items) {
-    drawPackIcon(ctx, kind, px, y + 23, 24);
-    label(String(count), px + 15, y + 30, 16, PARCHMENT, 'left');
-    px += 64;
+  drawPanel(ctx, x, y, stripW, 46);
+  let slotX = x + 22;
+  for (const [kind, count] of slots) {
+    drawPackIcon(ctx, kind, slotX, y + 23, 24);
+    label(String(count), slotX + 15, y + 30, 16, PARCHMENT, 'left');
+    slotX += 64;
   }
 }
 
 function drawCraftPanel(ctx, label, game) {
-  const hero = game.hero;
-  const panelW = 460;
-  const panelH = 236;
-  const x = VIEW_W - panelW - 16;
+  const ash = game.ash;
+  const panelWidth = 460;
+  const panelHeight = 236;
+  const x = VIEW_W - panelWidth - 16;
   const y = 92;
-  drawPanel(ctx, x, y, panelW, panelH);
+  drawPanel(ctx, x, y, panelWidth, panelHeight);
   label('CRAFTING — press 1-4', x + 20, y + 30, 17, PARCHMENT, 'left', true);
-  label('C to close', x + panelW - 20, y + 30, 13, DIM, 'right');
-  let rowY = y + 58;
+  label('C to close', x + panelWidth - 20, y + 30, 13, DIM, 'right');
+  let rowTop = y + 58;
   RECIPES.forEach((recipe, index) => {
-    const afford = game.builder.affordable(hero, recipe.key);
-    ctx.fillStyle = afford ? PARCHMENT : '#8b7a5e';
+    const canBuild = game.maker.canAfford(ash, recipe.key);
+    ctx.fillStyle = canBuild ? PARCHMENT : '#8b7a5e';
     ctx.font = '16px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`${index + 1}  ${recipe.name}`, x + 20, rowY);
+    ctx.fillText(`${index + 1}  ${recipe.name}`, x + 20, rowTop);
     ctx.fillStyle = DIM;
     ctx.font = '13px system-ui, sans-serif';
-    ctx.fillText(costLine(recipe), x + 150, rowY);
+    ctx.fillText(priceLine(recipe), x + 150, rowTop);
     ctx.fillStyle = DIM;
-    ctx.fillText(recipe.blurb, x + 20, rowY + 18);
-    rowY += 42;
+    ctx.fillText(recipe.blurb, x + 20, rowTop + 18);
+    rowTop += 42;
   });
 }
 
 function drawPrompt(ctx, label, game) {
-  const builder = game.builder;
-  if (builder.noteLeft > 0 && builder.note) {
-    label(builder.note, VIEW_W / 2, VIEW_H - 88, 16, COLORS.gold, 'center');
+  const maker = game.maker;
+  if (maker.noticeLeft > 0 && maker.notice) {
+    label(maker.notice, VIEW_W / 2, VIEW_H - 88, 16, COLORS.gold, 'center');
     return;
   }
-  if (game.screen !== SCREEN.play) return;
+  if (game.mode !== SCREEN.play) return;
   // Right beside a lit fire, feeding it wins over harvesting a node.
-  const fire = builder.fireWithin(game.hero.x, 60);
-  if (fire && fire.lit) {
+  const fire = maker.fireNear(game.ash.x, 60);
+  if (fire && fire.isLit) {
     label('Campfire — hold E to feed it a log', VIEW_W / 2, VIEW_H - 88, 16, PARCHMENT, 'center');
     return;
   }
-  const node = game.nearestNode;
+  const node = game.nearNode;
   if (node) {
-    label(game.vale.harvestLabel(node), VIEW_W / 2, VIEW_H - 88, 16, PARCHMENT, 'center');
+    label(game.valley.nodeHint(node), VIEW_W / 2, VIEW_H - 88, 16, PARCHMENT, 'center');
   }
 }
 
 function drawBanner(ctx, label, game) {
-  if (!game.banner || game.banner.life <= 0) return;
-  ctx.globalAlpha = Math.min(1, game.banner.life);
-  label(game.banner.text, VIEW_W / 2, 150, 44, PARCHMENT, 'center', true);
-  if (game.banner.sub) label(game.banner.sub, VIEW_W / 2, 184, 18, DIM, 'center');
+  if (!game.announcement || game.announcement.life <= 0) return;
+  ctx.globalAlpha = Math.min(1, game.announcement.life);
+  label(game.announcement.text, VIEW_W / 2, 150, 44, PARCHMENT, 'center', true);
+  if (game.announcement.sub) label(game.announcement.sub, VIEW_W / 2, 184, 18, DIM, 'center');
   ctx.globalAlpha = 1;
 }
 
@@ -243,11 +243,11 @@ function drawEnd(ctx, label, game, best, won) {
     label('A rescue lantern rises over the ridge — Ash walks home.', VIEW_W / 2, 290, 16, DIM, 'center');
   } else {
     label('THE VALE KEEPS YOU', VIEW_W / 2, 215, 40, COLORS.health, 'center', true);
-    label(game.deathCause || 'Ash fell in the dark.', VIEW_W / 2, 258, 20, PARCHMENT, 'center', true);
+    label(game.deathNote || 'Ash fell in the dark.', VIEW_W / 2, 258, 20, PARCHMENT, 'center', true);
     label('The valley forgets quickly. Try again.', VIEW_W / 2, 290, 16, DIM, 'center');
   }
-  label(`Score ${game.score}   ·   Best ${Math.max(best, game.score)}`, VIEW_W / 2, 340, 18, PARCHMENT, 'center');
-  label(`Days survived ${game.nightsSurvived}   ·   Gathered ${game.gathered}   ·   Built ${game.built}   ·   Beasts driven off ${game.repelled}`, VIEW_W / 2, 372, 15, DIM, 'center');
+  label(`Score ${game.points}   ·   Best ${Math.max(best, game.points)}`, VIEW_W / 2, 340, 18, PARCHMENT, 'center');
+  label(`Days survived ${game.nightsLived}   ·   Gathered ${game.harvested}   ·   Built ${game.raised}   ·   Beasts driven off ${game.drivenOff}`, VIEW_W / 2, 372, 15, DIM, 'center');
   label('Press Enter or click to play again', VIEW_W / 2, 430, 18, COLORS.gold, 'center', true);
 }
 
@@ -267,7 +267,7 @@ export function drawOverlay(ctx, label, game, screen, best) {
   }
   drawTopBar(ctx, label, game, best);
   drawPack(ctx, label, game);
-  if (game.builder.panelOpen) drawCraftPanel(ctx, label, game);
+  if (game.maker.isPanelOpen) drawCraftPanel(ctx, label, game);
   drawPrompt(ctx, label, game);
   drawBanner(ctx, label, game);
   if (screen === SCREEN.play) drawHint(ctx, label);

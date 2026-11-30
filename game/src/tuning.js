@@ -1,5 +1,5 @@
-// Emberfall — Survive the Ashen Vale. Every tuning number in one place.
-// One job: the single source of truth for balance, palette and screens,
+// Emberfall — Survive the Ashen Vale. All tuning numbers in one place.
+// Single purpose: the one source of truth for balance, palette and screens,
 // so the rest of the game never hard-codes a number of its own.
 // The playfield is a fixed 1280x720 logical area; the camera scrolls a
 // 3200-wide valley, so no rule below depends on the screen size.
@@ -9,32 +9,32 @@ export const TUNE = Object.freeze({
   world: Object.freeze({ width: 3200, ground: 600 }),
   /** The simulation's fixed step, in seconds: 60 updates a second. */
   step: 1 / 60,
-  /** One full day (daylight + night) in real seconds. */
+  /** One full day (daylight plus night) measured in real seconds. */
   daySeconds: 120,
-  /** Fraction of the day that is daylight; the rest is night. */
+  /** Share of the day that is daylight; the remainder is night. */
   daylight: 0.58,
-  /** Survive this many nights; dawn of the next day is the rescue. */
+  /** Nights to endure; dawn of the following day brings the rescue. */
   nightsToWin: 5,
   hero: Object.freeze({
     width: 34,
     height: 64,
     walk: 235,
     sprint: 335,
-    /** Seconds of holding E to take one yield from a node. */
+    /** Seconds of holding E to pull one yield from a node. */
     channelSeconds: 0.7,
     /** Seconds a hatchet swing stays out. */
     swingSeconds: 0.38,
     swingReach: 74,
     maxHealth: 100,
     maxHunger: 100,
-    /** Hunger lost per second; sprinting costs extra on top. */
+    /** Hunger lost each second; sprinting adds extra on top. */
     hungerDrain: 0.55,
     sprintDrain: 0.9,
-    /** Health lost per second while starving (hunger at 0). */
+    /** Health lost each second while starving (hunger at 0). */
     starveHurt: 2.2,
-    /** Health regained per second while warm beside a lit campfire. */
+    /** Health regained each second while warm beside a lit campfire. */
     firesideHeal: 1.6,
-    /** Brief invulnerability after a hit, so one bite is one bite. */
+    /** Short invulnerability after a hit, so one bite is one bite. */
     hurtGrace: 0.9,
   }),
   wolf: Object.freeze({
@@ -42,7 +42,7 @@ export const TUNE = Object.freeze({
     height: 40,
     health: 3,
     speed: 205,
-    /** From night 3 the pack is starving: faster, and it will brave firelight. */
+    /** From night 3 the pack is starving: quicker, and it will brave firelight. */
     starvingSpeed: 245,
     damage: 9,
     attackWait: 1.1,
@@ -61,7 +61,7 @@ export const TUNE = Object.freeze({
     chargeSpeed: 300,
     damage: 7,
     attackWait: 1.4,
-    /** How close the hero must come before a boar charges. */
+    /** How near the hero must come before a boar charges. */
     chargeTrigger: 150,
     meat: 2,
     score: 20,
@@ -153,7 +153,7 @@ export const FONTS = Object.freeze({
   ui: 'system-ui, -apple-system, "Segoe UI", sans-serif',
 });
 
-/** Screen names, kept here so the painter and the overlay never import each other. */
+/** Screen names, kept here so the renderer and the overlay never import each other. */
 export const SCREEN = Object.freeze({
   title: 'title',
   play: 'play',

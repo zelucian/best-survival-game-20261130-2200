@@ -1,211 +1,211 @@
 // Emberfall — the valley's threats: gloomwolves that hunt by night and
-// thornboars that charge by day. One job: beast brains — where they go,
+// thornboars that charge by day. One purpose: beast brains — where they go,
 // when they strike, what scares them off. They never draw and never touch
-// the hero's pack.
+// the hero's satchel.
 
 import { TUNE } from './tuning.js';
 
-export const BEAST_WOLF = 'wolf';
-export const BEAST_BOAR = 'boar';
+export const KIND_WOLF = 'wolf';
+export const KIND_BOAR = 'boar';
 
-function gap(a, b) {
+function dist(a, b) {
   return Math.abs(a - b);
 }
 
-class Beast {
+class Creature {
   constructor(kind, x, y, health) {
     this.kind = kind;
     this.x = x;
     this.y = y;
     this.health = health;
-    this.facing = -1;
-    this.attackLeft = 0;
-    this.hurtLeft = 0;
-    this.runPhase = 0;
-    this.state = 'graze';
-    this.stateLeft = 0;
-    this.dead = false;
-    this.deathLeft = 0;
-    this.starving = false;
-    this.lunge = null;
+    this.heading = -1;
+    this.attackWait = 0;
+    this.hurtTime = 0;
+    this.gaitPhase = 0;
+    this.mood = 'graze';
+    this.moodTime = 0;
+    this.isDead = false;
+    this.fadeLeft = 0;
+    this.famished = false;
+    this.pounce = null;
   }
 }
 
 export class BeastPack {
-  constructor(vale, dice) {
-    this.vale = vale;
-    this.dice = dice;
+  constructor(valley, rng) {
+    this.valley = valley;
+    this.rng = rng;
     this.list = [];
     this.wolfTimer = 0;
     this.boarTimer = 6;
   }
 
-  reset() {
+  restart() {
     this.list = [];
     this.wolfTimer = 0;
     this.boarTimer = 6;
   }
 
-  spawnWolf(x, starving) {
-    const wolf = new Beast(BEAST_WOLF, x, this.vale.groundAt(x), TUNE.wolf.health);
-    wolf.starving = starving;
-    wolf.state = 'hunt';
-    this.list.push(wolf);
-    return wolf;
+  releaseWolf(x, famished) {
+    const newWolf = new Creature(KIND_WOLF, x, this.valley.groundHeight(x), TUNE.wolf.health);
+    newWolf.famished = famished;
+    newWolf.mood = 'hunt';
+    this.list.push(newWolf);
+    return newWolf;
   }
 
-  spawnBoar(x) {
-    const boar = new Beast(BEAST_BOAR, x, this.vale.groundAt(x), TUNE.boar.health);
-    boar.state = 'graze';
-    boar.stateLeft = this.dice.between(2, 5);
-    this.list.push(boar);
-    return boar;
+  releaseBoar(x) {
+    const newBoar = new Creature(KIND_BOAR, x, this.valley.groundHeight(x), TUNE.boar.health);
+    newBoar.mood = 'graze';
+    newBoar.moodTime = this.rng.range(2, 5);
+    this.list.push(newBoar);
+    return newBoar;
   }
 
   /** Night spawns wolves at the world's edges; day keeps a few boars about. */
-  advance(dt, hero, camp, night) {
+  advance(dt, ash, structures, night) {
     if (night) {
       this.wolfTimer -= dt;
-      const wanted = 1 + Math.floor(this.vale.day / 2);
-      const wolves = this.list.filter((b) => b.kind === BEAST_WOLF && !b.dead).length;
-      if (this.wolfTimer <= 0 && wolves < wanted) {
-        const side = this.dice.maybe(0.5) ? 60 : TUNE.world.width - 60;
-        const x = Math.max(40, Math.min(TUNE.world.width - 40, side + this.dice.between(-120, 120)));
-        this.spawnWolf(x, this.vale.day >= 3);
-        this.wolfTimer = this.dice.between(6, 11);
+      const target = 1 + Math.floor(this.valley.day / 2);
+      const wolfCount = this.list.filter((b) => b.kind === KIND_WOLF && !b.isDead).length;
+      if (this.wolfTimer <= 0 && wolfCount < target) {
+        const edge = this.rng.chance(0.5) ? 60 : TUNE.world.width - 60;
+        const spawnX = Math.max(40, Math.min(TUNE.world.width - 40, edge + this.rng.range(-120, 120)));
+        this.releaseWolf(spawnX, this.valley.day >= 3);
+        this.wolfTimer = this.rng.range(6, 11);
       }
     } else {
       this.boarTimer -= dt;
-      const boars = this.list.filter((b) => b.kind === BEAST_BOAR && !b.dead).length;
-      if (this.boarTimer <= 0 && boars < 3) {
-        const x = Math.max(80, Math.min(TUNE.world.width - 80, hero.x + this.dice.pickOne([-1, 1]) * this.dice.between(500, 900)));
-        this.spawnBoar(x);
-        this.boarTimer = this.dice.between(9, 15);
+      const boarCount = this.list.filter((b) => b.kind === KIND_BOAR && !b.isDead).length;
+      if (this.boarTimer <= 0 && boarCount < 3) {
+        const spawnX = Math.max(80, Math.min(TUNE.world.width - 80, ash.x + this.rng.pick([-1, 1]) * this.rng.range(500, 900)));
+        this.releaseBoar(spawnX);
+        this.boarTimer = this.rng.range(9, 15);
       }
     }
 
-    for (const beast of this.list) {
-      if (beast.dead) {
+    for (const creature of this.list) {
+      if (creature.isDead) {
         // A slain beast lingers a breath, then fades from the valley.
-        beast.deathLeft -= dt;
+        creature.fadeLeft -= dt;
         continue;
       }
-      if (beast.attackLeft > 0) beast.attackLeft -= dt;
-      if (beast.hurtLeft > 0) beast.hurtLeft -= dt;
-      if (beast.kind === BEAST_WOLF) this._huntWolf(beast, dt, hero, camp);
-      else this._grazeBoar(beast, dt, hero, camp);
-      beast.y = this.vale.groundAt(beast.x);
+      if (creature.attackWait > 0) creature.attackWait -= dt;
+      if (creature.hurtTime > 0) creature.hurtTime -= dt;
+      if (creature.kind === KIND_WOLF) this._wolfHunt(creature, dt, ash, structures);
+      else this._boarGraze(creature, dt, ash, structures);
+      creature.y = this.valley.groundHeight(creature.x);
     }
     // Dawn sends the wolves home: a wolf still hunting in daylight flees
     // and leaves the valley once it is far from the hero.
     if (!night) {
-      for (const beast of this.list) {
-        if (beast.kind === BEAST_WOLF && !beast.dead && beast.state !== 'flee') {
-          beast.state = 'flee';
-          beast.stateLeft = 6;
+      for (const creature of this.list) {
+        if (creature.kind === KIND_WOLF && !creature.isDead && creature.mood !== 'flee') {
+          creature.mood = 'flee';
+          creature.moodTime = 6;
         }
       }
     }
-    this.list = this.list.filter((b) => (!b.dead || b.deathLeft > 0)
-      && !(b.kind === BEAST_WOLF && b.state === 'flee' && Math.abs(b.x - hero.x) > 1100));
+    this.list = this.list.filter((b) => (!b.isDead || b.fadeLeft > 0)
+      && !(b.kind === KIND_WOLF && b.mood === 'flee' && Math.abs(b.x - ash.x) > 1100));
   }
 
   /** Is `x` inside any lit campfire's glow? Wolves fear that light. */
-  _inFirelight(x, camp) {
-    for (const s of camp) {
-      if (s.kind === 'fire' && s.lit && Math.abs(s.x - x) < TUNE.wolf.fireFear) return s;
+  _nearFirelight(x, structures) {
+    for (const structure of structures) {
+      if (structure.kind === 'fire' && structure.isLit && Math.abs(structure.x - x) < TUNE.wolf.fireFear) return structure;
     }
     return null;
   }
 
-  _huntWolf(wolf, dt, hero, camp) {
-    const d = hero.x - wolf.x;
-    const ad = Math.abs(d);
-    const fire = this._inFirelight(wolf.x, camp);
-    const torchScare = hero.torch && ad < TUNE.wolf.torchScare;
-    wolf.facing = d >= 0 ? 1 : -1;
+  _wolfHunt(wolf, dt, ash, structures) {
+    const dx = ash.x - wolf.x;
+    const absDx = Math.abs(dx);
+    const fireNear = this._nearFirelight(wolf.x, structures);
+    const torchFear = ash.hasTorch && absDx < TUNE.wolf.torchScare;
+    wolf.heading = dx >= 0 ? 1 : -1;
 
-    if (wolf.state === 'flee') {
-      wolf.x += -wolf.facing * TUNE.wolf.speed * 1.15 * dt;
-      wolf.runPhase += dt * 14;
-      wolf.stateLeft -= dt;
-      if (wolf.stateLeft <= 0) wolf.state = 'hunt';
+    if (wolf.mood === 'flee') {
+      wolf.x += -wolf.heading * TUNE.wolf.speed * 1.15 * dt;
+      wolf.gaitPhase += dt * 14;
+      wolf.moodTime -= dt;
+      if (wolf.moodTime <= 0) wolf.mood = 'hunt';
       return;
     }
 
     // A wolf will not step into firelight unless it is starving (night 3+).
-    if (fire && !wolf.starving) {
-      wolf.state = 'circle';
-      wolf.x += (fire.x > wolf.x ? -1 : 1) * TUNE.wolf.speed * 0.45 * dt;
-      wolf.runPhase += dt * 8;
+    if (fireNear && !wolf.famished) {
+      wolf.mood = 'circle';
+      wolf.x += (fireNear.x > wolf.x ? -1 : 1) * TUNE.wolf.speed * 0.45 * dt;
+      wolf.gaitPhase += dt * 8;
       return;
     }
-    if (torchScare) {
-      wolf.x += -wolf.facing * TUNE.wolf.speed * 0.5 * dt;
-      wolf.runPhase += dt * 9;
+    if (torchFear) {
+      wolf.x += -wolf.heading * TUNE.wolf.speed * 0.5 * dt;
+      wolf.gaitPhase += dt * 9;
       return;
     }
 
-    const speed = wolf.starving ? TUNE.wolf.starvingSpeed : TUNE.wolf.speed;
-    if (ad > 34) {
-      wolf.x += Math.sign(d) * speed * dt;
-      wolf.runPhase += dt * 13;
+    const chaseSpeed = wolf.famished ? TUNE.wolf.starvingSpeed : TUNE.wolf.speed;
+    if (absDx > 34) {
+      wolf.x += Math.sign(dx) * chaseSpeed * dt;
+      wolf.gaitPhase += dt * 13;
     }
-    if (ad < 46 && wolf.attackLeft <= 0 && !hero.dead) {
-      wolf.attackLeft = TUNE.wolf.attackWait;
-      wolf.lunge = { left: 0.35 };
-      if (hero.wound(TUNE.wolf.damage)) wolf.struck = true;
+    if (absDx < 46 && wolf.attackWait <= 0 && !ash.isDead) {
+      wolf.attackWait = TUNE.wolf.attackWait;
+      wolf.pounce = { left: 0.35 };
+      if (ash.hurt(TUNE.wolf.damage)) wolf.landedHit = true;
     }
   }
 
-  _grazeBoar(boar, dt, hero, camp) {
-    const d = hero.x - boar.x;
-    const ad = Math.abs(d);
-    boar.facing = d >= 0 ? 1 : -1;
+  _boarGraze(boar, dt, ash, structures) {
+    const dx = ash.x - boar.x;
+    const absDx = Math.abs(dx);
+    boar.heading = dx >= 0 ? 1 : -1;
 
-    if (boar.state === 'flee') {
-      boar.x += -boar.facing * TUNE.boar.grazeSpeed * 2 * dt;
-      boar.runPhase += dt * 10;
-      boar.stateLeft -= dt;
-      if (boar.stateLeft <= 0) boar.state = 'graze';
+    if (boar.mood === 'flee') {
+      boar.x += -boar.heading * TUNE.boar.grazeSpeed * 2 * dt;
+      boar.gaitPhase += dt * 10;
+      boar.moodTime -= dt;
+      if (boar.moodTime <= 0) boar.mood = 'graze';
       return;
     }
-    if (boar.state === 'charge') {
+    if (boar.mood === 'charge') {
       // A stake wall stops a charge cold — the boar batters it instead.
-      const wall = camp.find((s) => s.kind === 'wall' && !s.broken && Math.abs(s.x - boar.x) < 46);
+      const wall = structures.find((structure) => structure.kind === 'wall' && !structure.isBroken && Math.abs(structure.x - boar.x) < 46);
       if (wall) {
-        wall.hp -= 14 * dt;
-        if (wall.hp <= 0) wall.broken = true;
-        boar.state = 'graze';
-        boar.stateLeft = 2;
+        wall.durability -= 14 * dt;
+        if (wall.durability <= 0) wall.isBroken = true;
+        boar.mood = 'graze';
+        boar.moodTime = 2;
         return;
       }
-      boar.x += boar.facing * TUNE.boar.chargeSpeed * dt;
-      boar.runPhase += dt * 16;
-      if (ad < 44 && boar.attackLeft <= 0 && !hero.dead) {
-        boar.attackLeft = TUNE.boar.attackWait;
-        hero.wound(TUNE.boar.damage);
-        boar.state = 'graze';
-        boar.stateLeft = 2.5;
+      boar.x += boar.heading * TUNE.boar.chargeSpeed * dt;
+      boar.gaitPhase += dt * 16;
+      if (absDx < 44 && boar.attackWait <= 0 && !ash.isDead) {
+        boar.attackWait = TUNE.boar.attackWait;
+        ash.hurt(TUNE.boar.damage);
+        boar.mood = 'graze';
+        boar.moodTime = 2.5;
       }
-      if (ad > 420) {
-        boar.state = 'graze';
-        boar.stateLeft = 2;
+      if (absDx > 420) {
+        boar.mood = 'graze';
+        boar.moodTime = 2;
       }
       return;
     }
 
     // Grazing: drift, pause, and charge when the hero comes close.
-    boar.stateLeft -= dt;
-    if (boar.stateLeft <= 0) {
-      boar.stateLeft = this.dice.between(2, 5);
-      boar.facing = this.dice.maybe(0.5) ? -1 : 1;
+    boar.moodTime -= dt;
+    if (boar.moodTime <= 0) {
+      boar.moodTime = this.rng.range(2, 5);
+      boar.heading = this.rng.chance(0.5) ? -1 : 1;
     }
-    boar.x += boar.facing * TUNE.boar.grazeSpeed * dt * 0.4;
-    boar.runPhase += dt * 5;
-    if (ad < TUNE.boar.chargeTrigger && !hero.dead) {
-      boar.state = 'charge';
-      boar.facing = d >= 0 ? 1 : -1;
+    boar.x += boar.heading * TUNE.boar.grazeSpeed * dt * 0.4;
+    boar.gaitPhase += dt * 5;
+    if (absDx < TUNE.boar.chargeTrigger && !ash.isDead) {
+      boar.mood = 'charge';
+      boar.heading = dx >= 0 ? 1 : -1;
     }
   }
 
@@ -213,35 +213,35 @@ export class BeastPack {
    * The hero's hatchet swing. Returns the beasts it hit (for score, drops
    * and sound) — a swing only lands while the blade is out.
    */
-  hatchetHit(hero) {
-    const hits = [];
-    if (!hero.swinging) return hits;
-    const reach = TUNE.hero.swingReach;
-    const cx = hero.x + hero.facing * 44;
-    for (const beast of this.list) {
-      if (beast.dead || beast.hurtLeft > 0) continue;
-      if (Math.abs(beast.x - cx) < reach && Math.abs(beast.y - hero.y) < 70) {
-        beast.health -= 1;
-        beast.hurtLeft = 0.35;
-        beast.x += hero.facing * 26;
-        if (beast.health <= 0) {
-          beast.dead = true;
-          beast.deathLeft = 0.8;
-          hits.push({ beast, killed: true });
+  hatchetHits(ash) {
+    const landed = [];
+    if (!ash.isSwinging) return landed;
+    const swingReach = TUNE.hero.swingReach;
+    const bladeX = ash.x + ash.heading * 44;
+    for (const creature of this.list) {
+      if (creature.isDead || creature.hurtTime > 0) continue;
+      if (Math.abs(creature.x - bladeX) < swingReach && Math.abs(creature.y - ash.y) < 70) {
+        creature.health -= 1;
+        creature.hurtTime = 0.35;
+        creature.x += ash.heading * 26;
+        if (creature.health <= 0) {
+          creature.isDead = true;
+          creature.fadeLeft = 0.8;
+          landed.push({ beast: creature, killed: true });
         } else {
-          beast.state = 'flee';
-          beast.stateLeft = 1.1;
-          hits.push({ beast, killed: false });
+          creature.mood = 'flee';
+          creature.moodTime = 1.1;
+          landed.push({ beast: creature, killed: false });
         }
       }
     }
-    return hits;
+    return landed;
   }
 
   /** Beasts still standing, nearest first — what the camera should show. */
-  nearestThreat(x, radius) {
+  closestThreat(x, radius) {
     return this.list
-      .filter((b) => !b.dead && gap(b.x, x) < radius)
-      .sort((a, b) => gap(a.x, x) - gap(b.x, x));
+      .filter((b) => !b.isDead && dist(b.x, x) < radius)
+      .sort((a, b) => dist(a.x, x) - dist(b.x, x));
   }
 }
