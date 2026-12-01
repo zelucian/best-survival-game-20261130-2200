@@ -251,6 +251,38 @@ function drawEnd(ctx, label, game, best, won) {
   label('Press Enter or click to play again', VIEW_W / 2, 430, 18, COLORS.gold, 'center', true);
 }
 
+function drawJournalPanel(ctx, label, game) {
+  const journal = game.journal;
+  const quests = [...journal.openQuests(), ...journal.closedQuests()];
+  const panelWidth = 560;
+  const rowHeight = 46;
+  const panelHeight = 84 + quests.length * rowHeight;
+  const x = (VIEW_W - panelWidth) / 2;
+  const y = (VIEW_H - panelHeight) / 2;
+  drawPanel(ctx, x, y, panelWidth, panelHeight);
+  label('FIELD JOURNAL', x + 20, y + 32, 17, PARCHMENT, 'left', true);
+  label(journal.tallyLine(), x + panelWidth - 20, y + 32, 13, DIM, 'right');
+  label('Tab to close', x + panelWidth - 20, y + 56, 13, DIM, 'right');
+  let rowTop = y + 62;
+  for (const quest of quests) {
+    const mark = quest.done ? '✓ ' : '○ ';
+    const titleColor = quest.done ? COLORS.gold : PARCHMENT;
+    ctx.fillStyle = titleColor;
+    ctx.font = '16px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${mark}${quest.title}`, x + 20, rowTop);
+    ctx.fillStyle = DIM;
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`+${quest.reward} pts · ${journal.progressLine(quest)}`, x + panelWidth - 20, rowTop);
+    ctx.fillStyle = DIM;
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(quest.blurb, x + 20, rowTop + 19);
+    rowTop += rowHeight;
+  }
+}
+
 export function drawOverlay(ctx, label, game, screen, best) {
   if (screen === SCREEN.title) {
     drawTitle(ctx, label, game, best);
@@ -268,6 +300,7 @@ export function drawOverlay(ctx, label, game, screen, best) {
   drawTopBar(ctx, label, game, best);
   drawPack(ctx, label, game);
   if (game.maker.isPanelOpen) drawCraftPanel(ctx, label, game);
+  if (game.journal && game.journal.isOpen) drawJournalPanel(ctx, label, game);
   drawPrompt(ctx, label, game);
   drawBanner(ctx, label, game);
   if (screen === SCREEN.play) drawHint(ctx, label);

@@ -14,7 +14,8 @@ import { Hero, FOOD_BERRY, FOOD_CAP, FOOD_MEAT } from './hero.js';
 import { BeastPack, KIND_BOAR, KIND_WOLF } from './beasts.js';
 import { Builder, RECIPE_ORDER } from './build.js';
 import { AudioBank } from './sounds.js';
-import { KEY_CONFIRM, KEY_MUTE, KEY_PANEL, KEY_PAUSE, KEY_SLEEP, KEY_SWING, Input } from './keys.js';
+import { KEY_CONFIRM, KEY_JOURNAL, KEY_MUTE, KEY_PANEL, KEY_PAUSE, KEY_SLEEP, KEY_SWING, Input } from './keys.js';
+import { FieldJournal } from './quests.js';
 import { makePainter } from './painter.js';
 import { stageScene } from './stage.js';
 
@@ -34,6 +35,7 @@ export class Emberfall {
     this.ash = new Hero(this.valley);
     this.beastPack = new BeastPack(this.valley, this.rng);
     this.maker = new Builder(this.valley);
+    this.journal = new FieldJournal();
     this.audio = new AudioBank();
     this.renderer = makePainter(canvas);
     this.input = new Input(canvas);
@@ -63,6 +65,7 @@ export class Emberfall {
     this.ash = new Hero(this.valley);
     this.beastPack = new BeastPack(this.valley, this.rng);
     this.maker = new Builder(this.valley);
+    this.journal = new FieldJournal();
     this.points = 0;
     this.driftText = [];
     this.announcement = null;
@@ -85,6 +88,14 @@ export class Emberfall {
 
   addDrift(x, y, text, color) {
     this.driftText.push({ x, y, text, color, life: 1.1 });
+  }
+
+  /** Bank quest rewards and float the news above Ash. Called after
+   *  every journal event; a no-op when nothing closed. */
+  bankQuest() {
+    for (const closed of this.journal.takeClosed()) {
+      this.addDrift(this.ash.x, this.ash.y - 140, `Quest done: ${closed.title} +${closed.reward}`, '#ffd23d');
+    }
   }
 
   end(won, cause) {
@@ -111,9 +122,13 @@ export class Emberfall {
     if (daybreak) {
       this.nightsLived += 1;
       this.points += TUNE.score.dawn + TUNE.score.nightSurvived;
+      this.points += this.journal.noteNightSurvived(this.nightsLived);
+      this.bankQuest();
       if (this.nightsLived >= TUNE.nightsToWin) {
         // Surviving the fifth night is the win: a rescue bonus on top.
         this.points += TUNE.score.rescue;
+        this.points += this.journal.noteWon();
+        this.bankQuest();
         this.end(true);
         return;
       }
@@ -137,7 +152,11 @@ export class Emberfall {
     const nearFire = this.maker.fireNear(ash.x, 60);
     if (nearFire && nearFire.isLit) {
       const wasFed = this.maker.feed(ash, this.input.isGatherHeld(), dt);
-      if (wasFed) this.audio.craftChime();
+      if (wasFed) {
+        this.audio.craftChime();
+        this.points += this.journal.noteFedFire();
+        this.bankQuest();
+      }
       ash.harvest(null, false, dt);
     } else {
       const gain = ash.harvest(this.nearNode, this.input.isGatherHeld(), dt);
@@ -145,6 +164,8 @@ export class Emberfall {
         ash.store(gain.kind, gain.amount);
         this.harvested += gain.amount;
         this.points += TUNE.score.gather;
+        this.points += this.journal.noteGather(gain.kind, gain.amount);
+        this.bankQuest();
         const floaterText = gain.kind === 'pine' ? '+1 Wood' : gain.kind === 'stone' ? '+1 Stone' : gain.kind === 'berry' ? '+1 Sunberry' : '+1 Pale cap';
         this.addDrift(ash.x, ash.y - 110, floaterText, '#ffd23d');
         this.audio.chopSound();
@@ -163,6 +184,8 @@ export class Emberfall {
       if (strike.killed) {
         this.drivenOff += 1;
         this.points += strike.beast.kind === KIND_WOLF ? TUNE.score.wolf : TUNE.score.boar;
+        this.points += this.journal.noteDrivenOff(strike.beast.kind);
+        this.bankQuest();
         const haunches = strike.beast.kind === KIND_WOLF ? TUNE.wolf.meat : TUNE.boar.meat;
         ash.store('meat', haunches);
         this.addDrift(strike.beast.x, strike.beast.y - 70, `+${haunches} Haunch`, '#e8a33d');
@@ -182,6 +205,8 @@ export class Emberfall {
           this.raised += 1;
           this.points += TUNE.score.build;
         }
+        this.points += this.journal.noteBuilt(craftResult.built);
+        this.bankQuest();
         this.audio.craftChime();
       } else if (typeof craftResult === 'string') {
         this.audio.hurtSound();
@@ -240,6 +265,9 @@ export class Emberfall {
     if (pressed & KEY_PANEL && this.mode === SCREEN.play) {
       this.maker.isPanelOpen = !this.maker.isPanelOpen;
     }
+    if (pressed & KEY_JOURNAL && this.mode === SCREEN.play) {
+      this.journal.isOpen = !this.journal.isOpen;
+    }
     if (pressed & KEY_SLEEP && this.mode === SCREEN.play) {
       const message = this.maker.rest(this.ash, this.valley);
       if (message) {
@@ -261,6 +289,8 @@ export class Emberfall {
           this.maker.notice = message;
           this.maker.noticeLeft = 1.8;
           this.audio.eatSound();
+          this.points += this.journal.noteAte();
+          this.bankQuest();
         }
       }
       if (this.input.pressed.has('KeyF')) {
@@ -270,6 +300,8 @@ export class Emberfall {
           this.maker.notice = message;
           this.maker.noticeLeft = 1.8;
           this.audio.eatSound();
+          this.points += this.journal.noteAte();
+          this.bankQuest();
         }
       }
       if (this.input.pressed.has('KeyR')) {
@@ -279,6 +311,8 @@ export class Emberfall {
           this.maker.notice = message;
           this.maker.noticeLeft = 1.8;
           this.audio.eatSound();
+          this.points += this.journal.noteAte();
+          this.bankQuest();
         }
       }
     }

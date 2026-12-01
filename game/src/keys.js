@@ -11,6 +11,7 @@ export const KEY_PAUSE = 8;
 export const KEY_MUTE = 16;
 export const KEY_PANEL = 32;
 export const KEY_SLEEP = 64;
+export const KEY_JOURNAL = 128;
 
 export class Input {
   constructor(canvas) {
@@ -32,10 +33,11 @@ export class Input {
       if (event.code === 'KeyM') this.actionBits |= KEY_MUTE;
       if (event.code === 'KeyC') this.actionBits |= KEY_PANEL;
       if (event.code === 'KeyZ') this.actionBits |= KEY_SLEEP;
+      if (event.code === 'Tab') this.actionBits |= KEY_JOURNAL;
       if (event.code === 'Digit1' || event.code === 'Digit2' || event.code === 'Digit3' || event.code === 'Digit4') {
         this.craftKeys.push(Number(event.code.slice(-1)));
       }
-      if (event.code === 'ArrowLeft' || event.code === 'ArrowRight' || event.code === 'ArrowUp' || event.code === 'ArrowDown' || event.code === 'Space') {
+      if (event.code === 'ArrowLeft' || event.code === 'ArrowRight' || event.code === 'ArrowUp' || event.code === 'ArrowDown' || event.code === 'Space' || event.code === 'Tab') {
         event.preventDefault();
       }
     };
